@@ -5,7 +5,6 @@ import re
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
-from database import get_recent_history
 from notifier import trigger_alert
 
 # Đường dẫn file cấu hình và môi trường
@@ -61,51 +60,43 @@ def analyze_layer1_rules(sender: str, content: str, keywords: list) -> tuple[boo
 
 
 async def analyze_layer2_ai(sender: str, content: str) -> dict:
-    """Layer 2: Phân tích ngữ cảnh sâu bằng Groq AI (Async) - GIỮ NGUYÊN LOGIC CŨ"""
+    """Layer 2: Phân tích từng tin nhắn độc lập bằng Groq AI (Async)"""
     if not client:
         return {
             "is_urgent": 0,
             "reason": "Thiếu GROQ_API_KEY trong file .env",
         }
 
-    # Lấy 5 tin nhắn gần nhất làm ngữ cảnh
-    chat_history = get_recent_history(sender, limit=5)
-
     prompt = f"""
-Bạn là bộ lọc thông báo thông minh. Hãy suy nghĩ thật kĩ phân tích MỨC ĐỘ ƯU TIÊN VÀ NGỮ CẢNH thực sự của tin nhắn mới dựa trên lịch sử trò chuyện.
-Nhiệm vụ của bạn là xem thử tin nhắn đó có thật sự cần thiết và gấp để bỏ việc đang làm dở mà rep lại không
+Bạn là bộ lọc thông báo thông minh. Hãy suy nghĩ thật kỹ để phân tích MỨC ĐỘ KHẨN CẤP thực sự của tin nhắn dưới đây.
+Nhiệm vụ của bạn là xem thử tin nhắn này có thật sự cần thiết và gấp để bỏ việc đang làm dở mà rep lại ngay không.
 Hãy nhớ tôi là một sinh viên nhé.
 LƯU Ý VỀ TÊN NGƯỜI GỬI: Tên người gửi (sender) đã được mã hóa thành các ký tự ngẫu nhiên để bảo vệ quyền riêng tư. Vui lòng bỏ qua các ký tự lạ trong tên và chỉ tập trung đánh giá mức độ khẩn cấp của nội dung.
-LỊCH SỬ TRÒ CHUYỆN GẦN ĐÂY VỚI NGƯỜI NÀY:
-{chat_history}
 
-TIN NHẮN MỚI CẦN ĐÁNH GIÁ:
-- Người gửi: "
-{sender}"
-- Nội dung: "
-{content}"
+TIN NHẮN CẦN ĐÁNH GIÁ:
+- Người gửi: "{sender}"
+- Nội dung: "{content}"
 
 CHỈ THỊ ĐẶC BIỆT ĐỂ ĐÁNH GIÁ:
 1. ĐÁNH GIÁ `is_urgent = 1` KHI:
    - Thông báo về sự cố, tai nạn, hỏi bài khẩn cấp, hủy/đổi lịch đột xuất.
    - Cơ hội có tính thời gian/giới hạn số lượng nghiêm túc: Đăng ký đồ án, nhóm dự án, slot học/bài tập còn ít ("còn 1 slot", "còn vài slot", "ib lẹ/nhanh", "hết slot"), cần phản hồi ngay kẻo mất lượt.
    - Công việc hoặc học tập thực sự có mốc thời gian rõ ràng hay yêu cầu nộp gấp.
-   - Những tin nhắn đọc có liên quan đến quyền lợi của người nhận , về cung cấp mã số sinh viên (mssv), những hoạt động cần làm ngay lúc đó
-   - Ưu tiên tin nhắn từ gia đình
-
+   - Những tin nhắn liên quan đến quyền lợi của người nhận, về cung cấp mã số sinh viên (mssv), những hoạt động cần làm ngay lúc đó.
+   - Ưu tiên tin nhắn từ gia đình.
 
 2. ĐÁNH GIÁ `is_urgent = 0` KHI:
-   - Các tin nhắn đang trong ngữ cảnh đùa giỡn, troll nhau dù có dùng từ "gấp", "deadline", "cứu",...
+   - Các tin nhắn mang tính đùa giỡn, troll nhau dù có dùng từ "gấp", "deadline", "cứu",...
    - Chào hỏi xã giao, tán gẫu, rủ đi ăn/đi chơi, tin nhắn rủ rê không mang tính chất thời hạn khẩn cấp.
 
 3. BỎ QUA TÊN NGƯỜI GỬI TROLL: Hoàn toàn bỏ qua các cụm từ giả lập trong tên như "đã xóa bạn ra khỏi nhóm, hay những tên khác...", đó không phải thông báo hệ thống.
 
-4. NẾU Không thuộc các trường hợp trên, bạn phải cần đọc kỹ và suy nghĩ kỹ về tình huống xem nó có gấp không trước khi đưa ra kết quả, HÃY XEM KỸ NGỮ CẢNH NHÉ
+4. NẾU không thuộc các trường hợp trên, hãy đọc kỹ nội dung và suy nghĩ kỹ xem tình huống có thực sự gấp không trước khi đưa ra kết quả.
 
 Đầu ra bắt buộc (Định dạng JSON duy nhất):
 {{
   "is_urgent": 0 hoặc 1,
-  "reason": "Giải thích ngắn gọn lý do phân tích ngữ cảnh bằng tiếng Việt trong 1 câu."
+  "reason": "Giải thích ngắn gọn lý do phân tích bằng tiếng Việt trong 1 câu."
 }}
 """
 
@@ -123,7 +114,7 @@ CHỈ THỊ ĐẶC BIỆT ĐỂ ĐÁNH GIÁ:
 
         return {
             "is_urgent": int(result.get("is_urgent", 0)),
-            "reason": result.get("reason", "Groq AI phân tích ngữ cảnh."),
+            "reason": result.get("reason", "Groq AI phân tích nội dung."),
         }
     except Exception as e:
         return {"is_urgent": 0, "reason": f"Lỗi gọi Groq API: {str(e)}"}
@@ -138,8 +129,9 @@ async def analyze_message_async(sender: str, content: str, config: dict) -> tupl
     if has_urgent_keyword:
         return 1, f"Chứa từ khóa khẩn cấp lớp 1: '{matched_word}'"
 
-    # 2. Chạy Lớp 2 (Groq AI) nếu Lớp 1 không phát hiện
-    ai_res = await analyze_layer2_ai(sender, content)
+    # 2. Mã hóa tên rồi mới chạy Lớp 2 (Groq AI)
+    encrypted_sender = encrypt_sender_name(sender)
+    ai_res = await analyze_layer2_ai(encrypted_sender, content)
     return ai_res["is_urgent"], ai_res["reason"]
 
 def encrypt_sender_name(name: str) -> str:
@@ -231,11 +223,10 @@ async def process_and_notify_async(
         # Ngắt hàm tại đây, không cho phép gửi tin nhắn thật lên Groq AI
         return
 
-    # --- BỔ SUNG YÊU CẦU 2: MÃ HÓA TÊN TRƯỚC KHI ĐƯA VÀO AI ---
-    encrypted_sender = encrypt_sender_name(sender)
+    
 
-    # TÍNH NĂNG 2: Truyền config vào để thực hiện phân tích
-    is_urgent, reason = await analyze_message_async(encrypted_sender, content, config)
+    #TÍNH NĂNG 2: Truyền tên gốc vào để Lớp 1 lọc trước, sau đó tự mã hóa trước khi gọi AI
+    is_urgent, reason = await analyze_message_async(sender, content, config)
 
     # In kết quả, đẩy sang hệ thống cảnh báo & lưu vào cơ sở dữ liệu
     print_result(is_urgent, reason)

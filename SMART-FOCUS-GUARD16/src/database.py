@@ -8,15 +8,11 @@ import os
 import sqlite3
 import threading
 import urllib.request
-from collections import deque
 from datetime import datetime
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "focus_guard.db")
 KEEP_DAYS = 2
-
-_lock = threading.Lock()
-_history = {}          # RAM: 5 tin gần nhất của mỗi người gửi, làm ngữ cảnh cho AI
 
 
 def get_connection():
@@ -60,11 +56,6 @@ def init_db():
 init_db()
 
 
-def _shift(name: str) -> str:
-    """Giống encrypt_sender_name ở analyzer.py, để lịch sử khớp với tên mã hóa analyzer tra."""
-    return "".join(c if c.isspace() else chr(ord(c) + 1) for c in name)
-
-
 def _notify_blocked():
     try:
         req = urllib.request.Request(
@@ -79,9 +70,6 @@ def save_message(source: str, sender: str, content: str, is_urgent: int,
                  reason: str = "", session_id: int = None):  # session_id giữ cho tương thích
     if sender == "SFIT" and source == "Smart focus isolation":
         return
-
-    with _lock:
-        _history.setdefault(_shift(sender), deque(maxlen=5)).append(content)
 
     if is_urgent:
         with get_connection() as conn:
@@ -108,14 +96,6 @@ def increment_blocked() -> int:
 def get_blocked_count() -> int:
     with get_connection() as conn:
         return conn.execute("SELECT value FROM counters WHERE name = 'blocked'").fetchone()[0]
-
-
-def get_recent_history(sender: str, limit: int = 5) -> str:
-    with _lock:
-        msgs = list(_history.get(sender, []))[-limit:]
-    if not msgs:
-        return "Không có lịch sử trò chuyện trước đó."
-    return "\n".join(f"- {m}" for m in msgs)
 
 
 def get_recent_urgent_logs(limit: int = 10) -> list:
