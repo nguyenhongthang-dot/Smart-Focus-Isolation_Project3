@@ -5,9 +5,40 @@
   var h = S.h,
     state = S.state;
 
-  /* Áp theme (chỉ đổi màu/ảnh nền qua biến CSS) */
-  function applyTheme(t) {
-    document.documentElement.setAttribute("data-theme", t || "desert");
+  /* Hiệu ứng: màn hình cũ trượt lên, màn hình mới từ dưới trượt lên */
+  var DUR = ".7s",
+    EASE = "cubic-bezier(.65,0,.35,1)";
+  var fx = document.createElement("style");
+  fx.textContent =
+    "::view-transition-group(root){animation-duration:" +
+    DUR +
+    ";}" +
+    "::view-transition-old(root),::view-transition-new(root){mix-blend-mode:normal;}" +
+    "@keyframes sfit-out{from{transform:translateY(0)}to{transform:translateY(-100%)}}" +
+    "@keyframes sfit-in{from{transform:translateY(100%)}to{transform:translateY(0)}}" +
+    "::view-transition-old(root){animation:sfit-out " +
+    DUR +
+    " " +
+    EASE +
+    " both;}" +
+    "::view-transition-new(root){animation:sfit-in " +
+    DUR +
+    " " +
+    EASE +
+    " both;}";
+  document.head.appendChild(fx);
+
+  function applyTheme(t, animate) {
+    t = t || "desert";
+    var root = document.documentElement;
+    var cur = root.getAttribute("data-theme");
+    if (cur === t) return; // không đổi thì khỏi chạy hiệu ứng
+    function set() {
+      root.setAttribute("data-theme", t);
+    }
+    // Lần mở app đầu tiên (chưa có theme) hoặc trình duyệt không hỗ trợ -> đổi ngay
+    if (!animate || !cur || !document.startViewTransition) set();
+    else document.startViewTransition(set);
   }
   S.applyTheme = applyTheme;
   /* Mở app lên: áp theme đã lưu */
@@ -58,13 +89,15 @@
     }
     paintLang();
 
-    /* theme buttons (chỉ giao diện, chưa đổi chủ đề thật) */
+    /* theme buttons */
     if (!state.theme) state.theme = "desert";
     var THEMES = [
       ["desert", "Desert"],
       ["pond", "Pond"],
       ["summit", "Summit"],
     ];
+    var PILL_MS = 450; // thời gian chờ cục màu chạy xong rồi mới đổi theme
+    var themeTimer = null;
     var themeBox = h("div", { class: "theme" });
     var themeBtns = THEMES.map(function (t) {
       var b = h("button", {
@@ -72,8 +105,13 @@
         onclick: function () {
           if (state.theme === t[0]) return;
           state.theme = t[0];
-          paintTheme();
-          autoSave();
+          paintTheme(); // cục màu chạy sang nút mới (CSS của bạn)
+          // Chờ nó chạy xong rồi mới đổi theme + lưu
+          clearTimeout(themeTimer);
+          themeTimer = setTimeout(function () {
+            S.applyTheme(state.theme, true);
+            autoSave();
+          }, PILL_MS);
         },
       });
       themeBox.appendChild(b);
@@ -114,7 +152,6 @@
             theme: state.theme,
           }),
         );
-        S.applyTheme(state.theme);
         var ico = document.getElementById("ico-fire");
         if (ico) ico.removeAttribute("data-k");
 
